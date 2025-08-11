@@ -5,14 +5,17 @@ namespace DesafioViagens.Infrastructure.Repositories;
 
 public class CsvRouteRepository : IRouteRepository
 {
+    private static readonly object _fileLock = new();
     private readonly string _csvPath;
+    private readonly List<Route> _routes;
 
     public CsvRouteRepository(string csvPath)
     {
         _csvPath = csvPath;
+        _routes = LoadRoutesFromCsv();
     }
 
-    public IEnumerable<Route> GetAllRoutes()
+    private List<Route> LoadRoutesFromCsv()
     {
         var routes = new List<Route>();
 
@@ -26,13 +29,13 @@ public class CsvRouteRepository : IRouteRepository
 
             var parts = line.Split(',');
             if (parts.Length != 3)
-                continue;
+                continue; // Idealmente, logaríamos esse erro
 
             var origin = new Airport(parts[0].Trim());
             var destination = new Airport(parts[1].Trim());
 
             if (!int.TryParse(parts[2].Trim(), out int cost))
-                continue;
+                continue; // Idealmente, logaríamos esse erro
 
             routes.Add(new Route(origin, destination, cost));
         }
@@ -40,37 +43,43 @@ public class CsvRouteRepository : IRouteRepository
         return routes;
     }
 
+    public IEnumerable<Route> GetAllRoutes()
+    {
+        return _routes;
+    }
+
     public void AddRoute(Route route)
     {
-        var line = $"\n{route.Origin.Code},{route.Destination.Code},{route.Cost}";
-        File.AppendAllText(_csvPath, line + Environment.NewLine);
+        lock (_fileLock)
+        {
+            _routes.Add(route);
+
+            var line = $"{route.Origin.Code},{route.Destination.Code},{route.Cost}";
+            File.AppendAllText(_csvPath, line + Environment.NewLine);
+        }
     }
 
     public void UpdateRoute(string originCode, string destinationCode, Route updatedRoute)
     {
-        var allRoutes = GetAllRoutes().ToList();
-
-        var existing = allRoutes.FirstOrDefault(r =>
+        var existing = _routes.FirstOrDefault(r =>
             r.Origin.Code.Equals(originCode, StringComparison.OrdinalIgnoreCase) &&
             r.Destination.Code.Equals(destinationCode, StringComparison.OrdinalIgnoreCase));
 
         if (existing == null)
         {
+            // Mantendo a exceção para consistência com o código original
             throw new KeyNotFoundException($"Não foi encontrada rota {originCode} -> {destinationCode} para atualizar.");
         }
 
-        allRoutes.Remove(existing);
+        _routes.Remove(existing);
+        _routes.Add(updatedRoute);
 
-        allRoutes.Add(updatedRoute);
-
-        RewriteCsv(allRoutes);
+        RewriteCsv(_routes);
     }
 
     public bool DeleteRoute(string originCode, string destinationCode)
     {
-        var allRoutes = GetAllRoutes().ToList();
-
-        var toDelete = allRoutes.FirstOrDefault(r =>
+        var toDelete = _routes.FirstOrDefault(r =>
             r.Origin.Code.Equals(originCode, StringComparison.OrdinalIgnoreCase) &&
             r.Destination.Code.Equals(destinationCode, StringComparison.OrdinalIgnoreCase));
 
@@ -79,25 +88,23 @@ public class CsvRouteRepository : IRouteRepository
             return false;
         }
 
-        allRoutes.Remove(toDelete);
-
-        RewriteCsv(allRoutes);
-
+        _routes.Remove(toDelete);
+        RewriteCsv(_routes);
         return true;
     }
 
     private void RewriteCsv(IEnumerable<Route> routes)
     {
-        using var writer = new StreamWriter(_csvPath, false);
-        foreach (var route in routes)
+        lock (_fileLock)
         {
-            writer.WriteLine($"{route.Origin.Code},{route.Destination.Code},{route.Cost}");
+            var lines = routes.Select(r => $"{r.Origin.Code},{r.Destination.Code},{r.Cost}");
+            File.WriteAllLines(_csvPath, lines);
         }
     }
 
     public Route? GetRoute(string origin, string destination)
     {
-       return GetAllRoutes().FirstOrDefault(r =>
+       return _routes.FirstOrDefault(r =>
             r.Origin.Code.Equals(origin, StringComparison.OrdinalIgnoreCase) &&
             r.Destination.Code.Equals(destination, StringComparison.OrdinalIgnoreCase));
     }

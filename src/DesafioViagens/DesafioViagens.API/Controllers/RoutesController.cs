@@ -12,13 +12,16 @@ public class RoutesController : ControllerBase
 {
     private readonly IFindBestRouteService _findBestRouteService;
     private readonly IRouteService _routeService;
+    private readonly ILogger<RoutesController> _logger;
 
     public RoutesController(
         IFindBestRouteService findBestRouteService,
-        IRouteService routeService)
+        IRouteService routeService,
+        ILogger<RoutesController> logger)
     {
         _findBestRouteService = findBestRouteService;
         _routeService = routeService;
+        _logger = logger;
     }
 
     [HttpGet("best")]
@@ -105,7 +108,8 @@ public class RoutesController : ControllerBase
         }
         catch (System.Exception ex)
         {
-            return StatusCode(500, ex.Message);
+            _logger.LogError(ex, "An unexpected error occurred in CreateRoute.");
+            return StatusCode(500, "An unexpected server error occurred.");
         }
     }
 
@@ -127,7 +131,7 @@ public class RoutesController : ControllerBase
 
             if (!updatedSuccess)
             {
-                return Ok("No changes were made (the route is the same).");
+                return Ok("No changes were made as the provided data is the same as the existing route.");
             }
 
             return Ok("Route updated successfully.");
@@ -142,7 +146,8 @@ public class RoutesController : ControllerBase
         }
         catch (System.Exception ex)
         {
-            return StatusCode(500, ex.Message);
+            _logger.LogError(ex, "An unexpected error occurred in UpdateRoute.");
+            return StatusCode(500, "An unexpected server error occurred.");
         }
     }
 
@@ -160,7 +165,8 @@ public class RoutesController : ControllerBase
         }
         catch (System.Exception ex)
         {
-            return StatusCode(500, ex.Message);
+            _logger.LogError(ex, "An unexpected error occurred in DeleteRoute.");
+            return StatusCode(500, "An unexpected server error occurred.");
         }
     }
 }

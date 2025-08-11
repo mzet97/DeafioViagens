@@ -8,39 +8,15 @@ public class RouteService(IRouteRepository _routeRepository) : IRouteService
 {
     public void CreateRoute(Route newRoute)
     {
-        if(newRoute == null)
+        if (newRoute == null)
             throw new ArgumentNullException(nameof(newRoute));
 
-        var existes = _routeRepository.GetRoute(newRoute.Origin.Code, newRoute.Destination.Code);
+        ValidateRoute(newRoute);
 
-        if (existes != null)
+        var existingRoute = _routeRepository.GetRoute(newRoute.Origin.Code, newRoute.Destination.Code);
+        if (existingRoute != null)
         {
-            throw new ValidationException(@$"It already exists: {newRoute}");
-        }
-
-        if(newRoute.Cost <= 0)
-        {
-            throw new ValidationException("The cost must be greater than zero.");
-        }
-
-        if(newRoute.Origin == null)
-        {
-            throw new ValidationException("The origin airport is required.");
-        }
-
-        if (string.IsNullOrEmpty(newRoute.Origin.Code))
-        {
-            throw new ValidationException("The origin airport code is required.");
-        }
-
-        if (newRoute.Destination == null)
-        {
-            throw new ValidationException("The destination airport is required.");
-        }
-
-        if (string.IsNullOrEmpty(newRoute.Destination.Code))
-        {
-            throw new ValidationException("The destination airport code is required.");
+            throw new ValidationException($"A rota de {newRoute.Origin.Code} para {newRoute.Destination.Code} já existe.");
         }
 
         _routeRepository.AddRoute(newRoute);
@@ -48,6 +24,8 @@ public class RouteService(IRouteRepository _routeRepository) : IRouteService
 
     public void CreateRoute(IEnumerable<Route> routes)
     {
+        // Esta operação pode ser ineficiente para grandes listas,
+        // mas mantendo a lógica original por enquanto.
         foreach (var route in routes)
         {
             CreateRoute(route);
@@ -56,13 +34,8 @@ public class RouteService(IRouteRepository _routeRepository) : IRouteService
 
     public bool DeleteRoute(string origin, string destination)
     {
-        var route = _routeRepository.GetRoute(origin, destination);
-
-        if (route == null)
-        {
-            return false;
-        }
-
+        // A lógica de deleção agora está totalmente no repositório,
+        // que retorna true/false se a deleção ocorreu.
         return _routeRepository.DeleteRoute(origin, destination);
     }
 
@@ -74,58 +47,52 @@ public class RouteService(IRouteRepository _routeRepository) : IRouteService
     public Route GetRoute(string origin, string destination)
     {
         var route = _routeRepository.GetRoute(origin, destination);
-
-        if(route == null)
+        if (route == null)
         {
-            throw new NotFoundException($"Route not found: {origin} -> {destination}");
+            throw new NotFoundException($"Rota não encontrada: {origin} -> {destination}");
         }
-
         return route;
     }
 
     public bool UpdateRoute(string origin, string destination, Route updated)
     {
-        var route = _routeRepository.GetRoute(origin, destination);
+        ValidateRoute(updated);
 
-        if (route == null)
+        var existingRoute = _routeRepository.GetRoute(origin, destination);
+        if (existingRoute == null)
         {
-            throw new ValidationException(@$"Not exists route: {route}");
+            throw new NotFoundException($"A rota de {origin} para {destination} não foi encontrada para atualização.");
         }
 
-        if(route.Origin.Code == updated.Origin.Code && 
-            route.Destination.Code == updated.Destination.Code && 
-            route.Cost == updated.Cost)
+        // Verifica se houve alguma alteração real
+        if (existingRoute.Origin.Code.Equals(updated.Origin.Code, StringComparison.OrdinalIgnoreCase) &&
+            existingRoute.Destination.Code.Equals(updated.Destination.Code, StringComparison.OrdinalIgnoreCase) &&
+            existingRoute.Cost == updated.Cost)
         {
-            return false;
+            return false; // Nenhuma alteração
         }
 
-        if (updated.Cost <= 0)
-        {
-            throw new ValidationException("The cost must be greater than zero.");
-        }
-
-        if (updated.Origin == null)
-        {
-            throw new ValidationException("The origin airport is required.");
-        }
-
-        if (string.IsNullOrEmpty(updated.Origin.Code))
-        {
-            throw new ValidationException("The origin airport code is required.");
-        }
-
-        if (updated.Destination == null)
-        {
-            throw new ValidationException("The destination airport is required.");
-        }
-
-        if (string.IsNullOrEmpty(updated.Destination.Code))
-        {
-            throw new ValidationException("The destination airport code is required.");
-        }
-
+        // A atualização agora é feita no repositório, que lida com a substituição.
         _routeRepository.UpdateRoute(origin, destination, updated);
 
         return true;
+    }
+
+    private void ValidateRoute(Route route)
+    {
+        if (route.Cost <= 0)
+        {
+            throw new ValidationException("O custo da rota deve ser maior que zero.");
+        }
+
+        if (route.Origin == null || string.IsNullOrWhiteSpace(route.Origin.Code))
+        {
+            throw new ValidationException("O aeroporto de origem é obrigatório.");
+        }
+
+        if (route.Destination == null || string.IsNullOrWhiteSpace(route.Destination.Code))
+        {
+            throw new ValidationException("O aeroporto de destino é obrigatório.");
+        }
     }
 }
